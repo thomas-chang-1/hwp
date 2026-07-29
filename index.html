@@ -163,6 +163,7 @@
         <button type="button" class="btn ghost story" data-t="dino">공룡</button>
         <button type="button" class="btn ghost story" data-t="talchum">탈춤</button>
         <button type="button" class="btn ghost story" data-t="fish">물고기</button>
+        <button type="button" class="btn ghost story" data-t="octo">옥토넛</button>
         <span style="width:1px;height:24px;background:#cfdcea;margin:0 4px"></span>
         <span style="font-size:11px;color:#8b93a1;font-weight:700">그림책</span>
         <button type="button" class="btn ghost story" data-t="ok">틀려도 괜찮아</button>
@@ -334,8 +335,10 @@ const VERTICAL = new Set([0,1,2,3,4,5,6,7,20]);            // 세로형 모음
 // 나머지(ㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢ)는 가로형(복합 포함)으로 처리
 
 function shapeOf(ch){
+  if(!ch) return null;                        // 빈 칸·띄어쓰기 칸에는 도형 없음
   const c = ch.charCodeAt(0);
-  if(c < 0xAC00 || c > 0xD7A3) return null;   // 완성형 한글만
+  // NaN도 걸러내려면 반드시 긍정 조건으로 검사해야 합니다 (NaN은 모든 비교가 거짓)
+  if(!(c >= 0xAC00 && c <= 0xD7A3)) return null;   // 완성형 한글만
   const code = c - 0xAC00;
   const jung = Math.floor((code % 588) / 28);
   const jong = code % 28;
@@ -494,6 +497,20 @@ const THEMES = {
           (t)=>{const w=pick(t.who); return pick(t.where)+'에서 '+J(w,'은','는')+' '+pick(t.act);},
           (t)=>{const w=pick(t.who); return J(w,'이','가')+' 물 위로 뛰어올라요';},
           (t)=>{const [a,b]=pick2(t.who); return J(a,'과','와')+' '+J(b,'은','는')+' '+pick(t.act);},
+          (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.feel);} ]
+  },
+
+  octo: { label:"옥토넛",
+    who:["바나클 대장","콰지","페이소","셸링턴","트윅","인클링 교수"],
+    sea:["고래","상어","문어","해파리","바다거북","돌고래","불가사리","아기 물범"],
+    where:["바닷속","산호초","깊은 바다","옥토포드","얼음 바다","바다 동굴"],
+    act:["바다를 탐험해요","잠수함을 타요","아픈 친구를 돌봐요","바닷속을 살펴요",
+         "힘차게 헤엄쳐요","무전으로 알려요","길을 찾아요"],
+    feel:["정말 용감해요","아주 씩씩해요","서로 도와요","신이 나요","하나도 안 무서워요"],
+    pat:[ (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.act);},
+          (t)=>{const w=pick(t.who); return pick(t.where)+'에서 '+J(w,'은','는')+' '+pick(t.act);},
+          (t)=>{const w=pick(t.who); return J(w,'이','가')+' '+J(pick(t.sea),'을','를')+' 도와줘요';},
+          (t)=>{const s=pick(t.sea); return pick(t.where)+'에서 '+J(s,'이','가')+' 나타나요';},
           (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.feel);} ]
   },
 

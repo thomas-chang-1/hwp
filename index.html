@@ -877,15 +877,29 @@ function auroraOff(id){
 }
 $('preset').addEventListener('change', ()=> aurora('btnReplace'));
 
+/* 주제 버튼의 '선택됨' 표시를 지웁니다 — 교과 내용을 넣으면 그 이야기가 아니니까요 */
+const TITLE0 = '한글 글꼴 모양 따라쓰기';
+function clearThemePick(){
+  document.querySelectorAll('.story').forEach(b=>{
+    b.style.background = '#fff'; b.style.color = 'var(--accent)';
+  });
+}
+
 $('btnReplace').onclick = ()=>{
-  $('text').value = $('preset').value; auroraOff('btnReplace'); render();
+  const o = $('preset').options[$('preset').selectedIndex];
+  $('text').value = $('preset').value;
+  if(o) $('title').value = o.textContent.trim();   // 제목도 함께 교체
+  clearThemePick(); auroraOff('btnReplace'); render();
 };
 $('btnAdd').onclick = ()=>{
   const cur = $('text').value.trim();
   $('text').value = (cur ? cur + "\n" : "") + $('preset').value;
-  auroraOff('btnReplace'); render();
+  clearThemePick(); auroraOff('btnReplace'); render();   // 덧붙이기라 제목은 그대로
 };
-$('btnClear').onclick = ()=>{ $('text').value = ""; render(); };
+$('btnClear').onclick = ()=>{
+  $('text').value = ""; $('title').value = TITLE0;
+  clearThemePick(); render();
+};
 $('btnFill').onclick  = ()=>{ $('optFill').checked = !$('optFill').checked;
   LS.set(K_LAST, getState()); render(); };
 

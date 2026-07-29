@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>초등 1학년 한글쓰기 연습장 · 글꼴 모양 따라쓰기</title>
+<style>
+  :root{
+    --ink:#1b1b1b;
+    --line:#efb2b8;    /* 칸 테두리 — 연한 분홍 */
+    --shape:#8fb8e8;   /* 도형 — 연한 파랑 실선 */
+    --guide:#f3b9c0;   /* 중앙 보조선 — 분홍 점선 */
+    --trace:#c9ccd1;   /* 따라쓰기 글자 — 연한 회색 */
+    --accent:#c8102e;
+    --cell: 21mm;
+    --glyph: 14mm;     /* 글자 크기 */
+    --nudge: 0mm;      /* 글자 세로 위치 미세조정 */
+    --cscale: .85;     /* ◁형 자음(첫소리)만 축소하는 배율 — 모음은 원래 크기 */
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:#eef1f5;
+    font-family:"Malgun Gothic","맑은 고딕",AppleSDGothicNeo-Regular,"Apple SD Gothic Neo",sans-serif;
+    color:var(--ink);
+  }
+
+  /* ================= 조작 패널 ================= */
+  .panel{
+    max-width:1000px;margin:0 auto;padding:18px 20px 24px;
+    background:#fff;border-bottom:3px solid var(--accent);
+  }
+  .panel h1{font-size:18px;margin:0 0 2px;letter-spacing:-.4px}
+  .panel .sub{font-size:12px;color:#6b7280;margin:0 0 16px}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px}
+  .fld{display:flex;flex-direction:column;gap:4px}
+  .fld label{font-size:11px;color:#6b7280;font-weight:700}
+  input[type=text],select,textarea{
+    font-family:inherit;font-size:13px;padding:7px 9px;
+    border:1px solid #d3d8e0;border-radius:6px;background:#fff;color:var(--ink);
+  }
+  textarea{width:100%;min-height:74px;resize:vertical;line-height:1.7;font-size:15px}
+  select{min-width:150px}
+  .chk{display:flex;align-items:center;gap:5px;font-size:12px;color:#374151;background:#f6f7f9;
+       padding:6px 10px;border-radius:6px;border:1px solid #e5e7eb;cursor:pointer;user-select:none}
+  .btn{
+    font-family:inherit;font-size:13px;font-weight:700;padding:9px 16px;border-radius:6px;
+    border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;
+  }
+  .btn.ghost{background:#fff;color:var(--accent)}
+  .btn:active{transform:translateY(1px)}
+  .hint{font-size:11px;color:#8b93a1;line-height:1.6}
+  .legendbar{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px}
+  .legendbar div{font-size:11px;color:#4b5563;background:#f6f7f9;border:1px solid #e9ecf1;
+                 border-radius:6px;padding:5px 9px}
+  .legendbar b{color:var(--accent);font-size:13px}
+  .count{font-size:11px;color:#6b7280;margin-top:4px}
+
+  /* ================= A4 용지 ================= */
+  #sheets{padding:26px 0 60px}
+  .page{
+    width:210mm;min-height:297mm;background:#fff;margin:0 auto 22px;
+    padding:13mm 10mm 10mm;position:relative;overflow:hidden;
+    box-shadow:0 3px 14px rgba(0,0,0,.14);
+    display:flex;flex-direction:column;
+  }
+  .phead{display:flex;align-items:flex-end;justify-content:space-between;
+         border-bottom:2px solid var(--ink);padding-bottom:3mm;margin-bottom:4mm}
+  .ptitle{font-size:16pt;font-weight:800;letter-spacing:-.5px}
+  .pmeta{font-size:9.5pt;color:#444;display:flex;gap:8mm}
+  .pmeta span{border-bottom:1px solid #999;min-width:28mm;display:inline-block;padding-bottom:1mm}
+
+  .plegend{display:grid;grid-template-columns:1fr 1fr;gap:1.5mm 4mm;margin-bottom:3.5mm;
+           border:1px solid #f0dfe1;background:#fdf7f8;border-radius:2mm;padding:2.5mm 3mm}
+  .plegend .li{display:flex;align-items:center;gap:2mm;font-size:8pt;color:#333;line-height:1.35}
+  .plegend svg{width:8mm;height:8mm;flex:none}
+
+  .grid{display:grid;grid-template-columns:repeat(9,var(--cell));
+        grid-auto-rows:var(--cell);justify-content:center}
+  .cell{position:relative;border:.35mm solid var(--line);margin:-.175mm 0 0 -.175mm;
+        overflow:hidden}   /* 글자가 칸 밖으로 절대 못 나가게 */
+  .cell svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .cell .ch{
+    position:absolute;inset:0;display:grid;place-items:center;
+    font-size:var(--glyph);line-height:1;color:var(--trace);
+    transform:translateY(var(--nudge));
+    font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",sans-serif;
+  }
+  .cell.dark .ch{color:#111}
+
+  /* 마침표·쉼표 — 칸을 따로 쓰지 않고 앞 글자와 같은 칸, 글자 바로 오른쪽 아래에 찍습니다.
+     글자와 같은 크기·같은 기준선이라 획이 자연스럽게 이어집니다. */
+  .cell .tailwrap{position:absolute;inset:0;display:grid;place-items:center;
+                  font-size:var(--glyph);line-height:1;color:var(--trace);
+                  transform:translateY(var(--nudge))}
+  .cell .tailwrap > span{position:relative;display:block;width:1em;height:1em}
+  .cell .tailwrap i{position:absolute;left:100%;top:0;width:1em;height:1em;
+                    line-height:1em;font-style:normal;text-align:left;margin-left:-.06em}
+  .cell.dark .tailwrap{color:#111}
+
+  /* 물음표·느낌표 — 띄어쓰기 칸을 겸하며 그 칸 왼쪽에 붙여 씁니다 */
+  .cell.solo .ch{place-items:center start;padding-left:5%}
+
+  /* ── 자음(첫소리)만 축소 ──
+     한 음절은 폰트에서 글자 하나라 부분만 줄일 수 없습니다. 그래서 같은 글자를
+     두 겹으로 겹쳐 그린 뒤, 자음 쪽 겹만 잘라내어 축소하고 모음 쪽 겹은
+     원래 크기 그대로 둡니다. 폰트 글리프 모양은 전혀 손대지 않습니다. */
+  /* 겹치는 두 장은 '글자 한 칸(1em)' 크기 — 마스크 좌표와 정확히 일치합니다 */
+  .ch.sp .box{position:relative;width:1em;height:1em}
+  .ch.sp .box > span{position:absolute;left:0;top:0;width:1em;height:1em;
+                     line-height:1em;text-align:center;
+                     -webkit-mask-size:100% 100%;mask-size:100% 100%;
+                     -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+  /* 자음 겹만 축소 (마스크·기준점은 글자마다 인라인으로 지정) */
+  .sL .ch .clipC{transform:scale(var(--cscale))}
+  .rowlabel{position:absolute;left:3mm;font-size:7pt;color:#aab}
+  .pfoot{margin-top:auto;padding-top:3mm;font-size:8pt;color:#9aa1ad;
+         display:flex;justify-content:space-between;border-top:1px solid #e5e7eb}
+
+  /* ================= 인쇄 ================= */
+  @page{size:A4 portrait;margin:0}
+  @media print{
+    body{background:#fff}
+    .panel{display:none !important}
+    #sheets{padding:0}
+    .page{margin:0;box-shadow:none;height:297mm;min-height:0;overflow:hidden;
+          break-after:page;page-break-after:always;
+          -webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .page:last-child{break-after:auto;page-break-after:auto}
+  }
+</style>
+</head>
+<body>
+
+<div class="panel">
+  <h1>초등 1학년 한글쓰기 연습장 <span style="color:var(--accent)">· 글꼴 모양(◁ △ □ ◇) 따라쓰기</span></h1>
+  <p class="sub">A4 한 장 = 가로 9칸 × 세로 10칸. <b>홀수 줄</b>은 도형 안에 연한 글자(따라쓰기), <b>바로 아래 짝수 줄</b>은 같은 도형만 비어 있어 아이가 직접 씁니다.</p>
+
+  <div class="row">
+    <div class="fld" style="flex:1;min-width:220px">
+      <label>학습지 제목</label>
+      <input type="text" id="title" value="한글 글꼴 모양 따라쓰기">
+    </div>
+    <div class="fld"><label>이름</label><input type="text" id="name" placeholder="(비워두면 빈칸)" style="width:120px"></div>
+    <div class="fld"><label>날짜</label><input type="text" id="date" placeholder="예: 2026. 7. 29." style="width:120px"></div>
+  </div>
+
+  <div class="row">
+    <div class="fld" style="flex:1;min-width:280px">
+      <label>교과 내용 자동입력 — 1학년 국어 단원별 낱말</label>
+      <select id="preset"></select>
+    </div>
+    <button class="btn ghost" id="btnAdd">➕ 뒤에 추가</button>
+    <button class="btn ghost" id="btnReplace">↻ 새로 바꾸기</button>
+    <button class="btn ghost" id="btnClear">✕ 비우기</button>
+  </div>
+
+  <div class="row" style="background:#f2f8fd;border:1px solid #d9e7f4;border-radius:8px;padding:10px 12px">
+    <div class="fld" style="gap:6px">
+      <label>아이가 좋아하는 주제로 이야기 만들기</label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <button type="button" class="btn ghost story" data-t="ppo">뽀로로</button>
+        <button type="button" class="btn ghost story" data-t="dino">공룡</button>
+        <button type="button" class="btn ghost story" data-t="talchum">탈춤</button>
+        <button type="button" class="btn ghost story" data-t="fish">물고기</button>
+        <span style="width:1px;height:24px;background:#cfdcea;margin:0 4px"></span>
+        <span style="font-size:11px;color:#8b93a1;font-weight:700">그림책</span>
+        <button type="button" class="btn ghost story" data-t="ok">틀려도 괜찮아</button>
+        <button type="button" class="btn ghost story" data-t="candy">알사탕</button>
+        <button type="button" class="btn ghost story" data-t="poop">강아지 똥</button>
+        <button type="button" class="btn ghost story" data-t="melon">수박 수영장</button>
+      </div>
+    </div>
+    <div class="fld"><label>분량</label>
+      <select id="storyPages" style="min-width:110px">
+        <option value="1">A4 1장</option>
+        <option value="2">A4 2장</option>
+        <option value="3">A4 3장</option>
+      </select>
+    </div>
+    <button class="btn ghost" id="btnStoryAgain">🎲 다시 만들기</button>
+    <div class="hint" style="max-width:100%">
+      주제를 누를 때마다 문장이 새로 조합됩니다. 고른 분량에 꼭 맞게 문장 수를 채우고,
+      마음에 안 들면 <b>다시 만들기</b>를 누르세요. 만들어진 글은 아래 칸에서 자유롭게 고칠 수 있습니다.
+    </div>
+  </div>
+
+  <div class="fld" style="margin-bottom:8px">
+    <label>글자 입력 — 부모님이 타이핑하면 바로 학습지에 반영됩니다 (띄어쓰기 = 한 칸 띄움, 엔터 = 새 줄)</label>
+    <textarea id="text" spellcheck="false"></textarea>
+    <div class="count" id="count"></div>
+  </div>
+
+  <div class="row" style="background:#f7f5fb;border:1px solid #e6e1f0;border-radius:8px;padding:10px 12px">
+    <div class="fld">
+      <label>학습지 저장 <span style="font-weight:400;color:#9aa1ad">(이 컴퓨터에 보관)</span></label>
+      <input type="text" id="saveName" placeholder="예: 뽀로로 1주차" style="width:170px">
+    </div>
+    <button class="btn ghost" id="btnSave">💾 저장</button>
+    <div class="fld">
+      <label>저장한 학습지 불러오기</label>
+      <select id="savedList" style="min-width:190px"><option value="">— 저장된 학습지 —</option></select>
+    </div>
+    <button class="btn ghost" id="btnDelete">🗑 삭제</button>
+    <span style="width:14px"></span>
+    <button class="btn ghost" id="btnExport">⬇ 파일로 백업</button>
+    <button class="btn ghost" id="btnImport">⬆ 백업 불러오기</button>
+    <input type="file" id="fileIn" accept=".json,application/json" style="display:none">
+    <div class="hint" id="saveHint" style="max-width:100%">
+      입력한 글과 설정은 <b>자동으로 기억</b>되어 다음에 열면 그대로 나옵니다.
+      여러 개를 두고 쓰려면 이름을 붙여 저장하세요. 다른 컴퓨터로 옮기거나 오래 보관하려면
+      <b>파일로 백업</b>을 눌러 .json 파일로 내려받으면 됩니다.
+    </div>
+  </div>
+
+  <div class="row">
+    <label class="chk"><input type="checkbox" id="optShape" checked> 도형(글꼴) 표시</label>
+    <div class="fld"><label>보조선</label>
+      <select id="optGuide">
+        <option value="cross" selected>4분할 격자</option>
+        <option value="vert">세로 중앙선</option>
+        <option value="none">없음</option>
+      </select>
+    </div>
+    <label class="chk"><input type="checkbox" id="optDark"> 예시 글자 진하게</label>
+    <label class="chk"><input type="checkbox" id="optLegend" checked> 첫 장에 모양 설명</label>
+    <label class="chk"><input type="checkbox" id="optShapeOnEven" checked> 짝수 줄에도 도형 표시</label>
+    <div class="fld"><label>글꼴</label>
+      <select id="font">
+        <option value='"Malgun Gothic","맑은 고딕",sans-serif'>맑은 고딕 (기본)</option>
+        <option value='"Batang","바탕",serif'>바탕</option>
+        <option value='"Gungsuh","궁서",serif'>궁서</option>
+        <option value='"Dotum","돋움",sans-serif'>돋움</option>
+        <option value='"NanumBarunGothic","나눔바른고딕",sans-serif'>나눔바른고딕</option>
+      </select>
+    </div>
+    <button class="btn" id="btnPrint">🖨 A4로 인쇄 / PDF 저장</button>
+  </div>
+
+  <div class="row" style="background:#f6f7f9;border:1px solid #e9ecf1;border-radius:8px;padding:10px 12px">
+    <div class="fld">
+      <label>글자 크기 <b id="szVal">67%</b> <span style="font-weight:400;color:#9aa1ad">(= 14mm)</span></label>
+      <input type="range" id="glyphSize" min="45" max="85" step="1" value="67" style="width:190px">
+    </div>
+    <div class="fld">
+      <label>글자 위아래 위치 <b id="nzVal">0</b></label>
+      <input type="range" id="glyphNudge" min="-12" max="12" step="1" value="0" style="width:130px">
+    </div>
+    <div class="fld">
+      <label>도형 크기 <b id="shVal">100%</b> <span style="font-weight:400;color:#9aa1ad">(모음 획에 맞춤)</span></label>
+      <input type="range" id="shapeScale" min="78" max="128" step="1" value="100" style="width:170px">
+    </div>
+    <button class="btn ghost" id="btnFit">↺ 기본값으로</button>
+    <div class="hint" style="max-width:100%">
+      도형은 칸이 아니라 <b>모음의 획</b>에 맞춰 그려집니다 — ◁의 오른쪽 세로변은 ㅏ의 세로선에, △의 밑변은 ㅗ의 가로선에 붙습니다.
+      글자 크기를 바꾸면 도형도 같이 커지고 줄어듭니다.
+    </div>
+  </div>
+
+  <div class="row" style="background:#fdf3f4;border:1px solid #f0dfe1;border-radius:8px;padding:10px 12px">
+    <label class="chk" style="background:#fff"><input type="checkbox" id="optCon" checked>
+      <b><span style="color:var(--accent)">◁형만</span> — 모음은 그대로, 왼쪽 자음(ㄱㄴㅂㅅ)만 줄이기</b></label>
+    <div class="fld">
+      <label>자음 크기 <b id="csVal">85%</b></label>
+      <input type="range" id="cScale" min="65" max="100" step="1" value="85" style="width:170px">
+    </div>
+    <div class="hint" style="max-width:100%">
+      한 음절은 폰트에서 글자 하나라 일부만 줄일 수 없습니다. 그래서 같은 글자를 두 겹으로 겹쳐 그린 뒤
+      <b>왼쪽(자음) 겹만 잘라내어 축소</b>하고 <b>오른쪽(모음) 겹은 원래 크기 그대로</b> 둡니다.
+      자르는 위치는 <b>글자마다 자동으로 측정</b>합니다 — 획이 하나도 없는 빈 세로줄을 찾아 그 사이로만 자르므로
+      ㅓ·ㅕ처럼 가로획이 왼쪽으로 뻗는 모음에서도 획이 잘리지 않습니다.
+      빈 줄이 없는 글자는 축소를 건너뛰고 원래 모양 그대로 나옵니다.
+      <b>△형·□형·◇형은 손대지 않습니다.</b>
+    </div>
+  </div>
+
+  <div class="legendbar">
+    <div><b>◁</b> 세로형 모음(ㅏㅑㅓㅕㅣ) + 받침 없음 — 가·나·비</div>
+    <div><b>△</b> 가로형 모음(ㅗㅛㅜㅠㅡ) + 받침 없음 — 고·노·두</div>
+    <div><b>□</b> 세로형 모음 + 받침 있음 — 간·달·밥</div>
+    <div><b>◇</b> 가로형 모음 + 받침 있음 — 곰·물·꽃</div>
+  </div>
+  <p class="hint">※ 인쇄 창에서 <b>용지 A4 · 배율 100% · 여백 없음 · 배경 그래픽 켜기</b>로 설정하면 칸 크기가 정확히 나옵니다.</p>
+</div>
+
+<div id="sheets"></div>
+
+<script>
+/* ===================== 1학년 국어 단원별 낱말 프리셋 ===================== */
+const PRESETS = [
+  {g:"― 모양별 집중 연습 ―", items:[
+    {n:"◁형 (받침없음·세로모음)", t:"가지 나비 다리 머리 허리 개미 지네 새 배 키 자 나 다 마 버 서 어 지 치 티 피 히"},
+    {n:"△형 (받침없음·가로모음)", t:"구두 나무 두부 우유 포도 고구마 유리 소 수 무 부 노 도 로 모 보 오 조 초 크 프 그"},
+    {n:"□형 (받침있음·세로모음)", t:"산 달 밤 별 집 손 발 김 강 상 반 딸 걸 남 잔 판 험 담 색 밥"},
+    {n:"◇형 (받침있음·가로모음)", t:"곰 물 불 공 꽃 문 눈 몸 굴 좋 뿔 흙 숲 콩 뭉 총 옷 옥"},
+    {n:"네 모양 섞어 쓰기", t:"엉금 꼬르륵 그림 콩가루 나팔꽃 무지개 김밥 우산 학교 친구"}
+  ]},
+  {g:"1학년 1학기 국어", items:[
+    {n:"1. 바른 자세로 읽고 쓰기 — 자음자", t:"ㄱ ㄴ ㄷ ㄹ ㅁ ㅂ ㅅ ㅇ ㅈ ㅊ ㅋ ㅌ ㅍ ㅎ"},
+    {n:"1. 바른 자세로 읽고 쓰기 — 모음자", t:"ㅏ ㅑ ㅓ ㅕ ㅗ ㅛ ㅜ ㅠ ㅡ ㅣ"},
+    {n:"2. 재미있게 ㄱㄴㄷ", t:"기린 나무 다리 라디오 모자 바지 사자 아기 자두 차표 코알라 토끼 포도 하마"},
+    {n:"3. 다 함께 아야어여", t:"아기 야구 어부 여우 오이 요요 우유 유리 이불 새우 여치 야자"},
+    {n:"4. 글자를 만들어요", t:"나비 도토리 소라 우표 지도 하마 시소 오리 그네 바다 코끼리 다리미"},
+    {n:"5. 다정하게 인사해요", t:"안녕 고마워 미안해 반가워 잘 가 사랑해 어서 와 축하해"},
+    {n:"6. 받침이 있는 글자 (1)", t:"산 달 꽃 밤 눈 집 곰 문 별 손 발 입 컵 책 강 물"},
+    {n:"6. 받침이 있는 글자 (2)", t:"공책 김밥 국수 연필 색종이 장갑 발가락 물감 목걸이 방울"},
+    {n:"7. 생각을 나타내요", t:"학교 친구 선생님 교실 운동장 칠판 연필 지우개 가방 공책 급식"},
+    {n:"8. 소리 내어 또박또박 읽어요", t:"나무 구름 하늘 바람 노래 시장 우산 모래 그림 편지 마을 강물"},
+    {n:"9. 그림일기를 써요", t:"오늘 날씨 아침 점심 저녁 엄마 아빠 동생 누나 형 언니 오빠"}
+  ]},
+  {g:"1학년 2학기 국어", items:[
+    {n:"1. 소중한 책을 소개해요", t:"이야기 도서관 표지 제목 그림책 독서 읽기 책장 사서"},
+    {n:"2. 소리와 모양을 흉내 내요", t:"반짝반짝 데굴데굴 폴짝폴짝 살금살금 꼬르륵 쨍그랑 사각사각 방긋방긋"},
+    {n:"3. 문장으로 표현해요", t:"꽃이 예쁘다 나는 학교에 간다 하늘이 파랗다 친구가 웃는다"},
+    {n:"4. 바른 자세로 말해요", t:"발표 목소리 자세 손들기 차례 듣기 말하기 눈맞춤"},
+    {n:"5. 알맞은 목소리로 읽어요", t:"동시 낭독 물음표 느낌표 마침표 쉼표 문장 부호"},
+    {n:"6. 고운 말을 해요", t:"고맙습니다 미안합니다 괜찮아요 축하해요 잘했어요 함께하자"},
+    {n:"7. 무엇이 중요할까요", t:"소방관 경찰관 의사 요리사 화가 가수 농부 어부 우체부"},
+    {n:"8. 띄어쓰기를 해요", t:"나는 밥을 먹는다 우리 집 강아지 예쁜 꽃 한 송이"},
+    {n:"9. 겪은 일을 글로 써요", t:"소풍 운동회 생일 여행 방학 놀이터 수영장 눈사람 캠핑"},
+    {n:"10. 인물의 말과 행동을 상상해요", t:"토끼 거북 호랑이 여우 두꺼비 흥부 놀부 심청 콩쥐 팥쥐"}
+  ]},
+  {g:"기초 다지기", items:[
+    {n:"가나다 표 (기본 음절)", t:"가 나 다 라 마 바 사 아 자 차 카 타 파 하 거 너 더 러 머 버 서 어 저 처 커 터 퍼 허 고 노 도 로 모 보 소 오 조 초 코 토 포 호 구 누 두 루 무 부 수 우 주 추 쿠 투 푸 후"},
+    {n:"내 이름·가족", t:"이름 엄마 아빠 할머니 할아버지 동생 우리 가족 사랑해요"},
+    {n:"숫자와 요일", t:"하나 둘 셋 넷 다섯 여섯 일곱 여덟 아홉 열 월요일 화요일 수요일"},
+    {n:"색깔과 자연", t:"빨강 주황 노랑 초록 파랑 남색 보라 하늘 구름 나무 바다 산"}
+  ]}
+];
+
+/* ===================== 한글 글꼴 모양 판별 ===================== */
+// 중성 인덱스 0~20 : ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ
+const VERTICAL = new Set([0,1,2,3,4,5,6,7,20]);            // 세로형 모음
+// 나머지(ㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢ)는 가로형(복합 포함)으로 처리
+
+function shapeOf(ch){
+  const c = ch.charCodeAt(0);
+  if(c < 0xAC00 || c > 0xD7A3) return null;   // 완성형 한글만
+  const code = c - 0xAC00;
+  const jung = Math.floor((code % 588) / 28);
+  const jong = code % 28;
+  const vert = VERTICAL.has(jung);
+  if(jong === 0) return vert ? "L" : "T";     // 받침 없음 → ◁ / △
+  return vert ? "S" : "D";                    // 받침 있음 → □ / ◇
+}
+
+/* 도형 기하 (칸 대비 %)
+   ◁ : 오른쪽 세로변 = ㅏ의 세로선(76%)에 고정.
+        나머지 세 꼭짓점(왼쪽·오른쪽위·오른쪽아래)은 칸 변에 닿도록 최대로 키움
+   △ : 밑변 = ㅗ의 가로선(79%)에 고정.
+        나머지 세 꼭짓점(위·왼쪽아래·오른쪽아래)은 칸 변에 닿도록 최대로 키움
+   □ : 받침까지 포함한 글자 사각 테두리
+   ◇ : 네 꼭짓점 모두 칸 변에 닿음                                       */
+const SG = {
+  L:{ax:1.5, rx:76,   ty:1.5, by:98.5},  // apexX, 세로변X(=ㅏ 세로선), 위, 아래
+  T:{ay:1.5, by:79,   lx:1.5, rx:98.5},  // apexY, 밑변Y(=ㅗ 가로선), 좌, 우
+  S:{lx:10,  rx:90,   ty:10,  by:90},
+  D:{lx:1.5, rx:98.5, ty:1.5, by:98.5}
+};
+const SHAPE_NAME = {L:"◁형", T:"△형", S:"□형", D:"◇형"};
+
+// k = 도형 배율 (글자 크기에 자동 연동 + 슬라이더 보정). 칸 중심 기준으로 확대/축소.
+function shapePath(s, k){
+  const g = SG[s]; if(!g) return "";
+  // 배율을 키워도 도형이 칸을 넘지 않도록 (넘으면 꼭짓점이 잘려 보입니다)
+  const f = v => Math.min(98.5, Math.max(1.5, 50 + (v - 50) * k)).toFixed(1);
+  const P = pts => '<polygon points="'+pts+'"/>';
+  if(s === 'L') return P(f(g.ax)+',50 '+f(g.rx)+','+f(g.ty)+' '+f(g.rx)+','+f(g.by));
+  if(s === 'T') return P('50,'+f(g.ay)+' '+f(g.lx)+','+f(g.by)+' '+f(g.rx)+','+f(g.by));
+  if(s === 'D') return P('50,'+f(g.ty)+' '+f(g.rx)+',50 50,'+f(g.by)+' '+f(g.lx)+',50');
+  return '<rect x="'+f(g.lx)+'" y="'+f(g.ty)+'" width="'+(f(g.rx)-f(g.lx)).toFixed(1)
+       + '" height="'+(f(g.by)-f(g.ty)).toFixed(1)+'"/>';
+}
+
+function shapeSVG(s, k){
+  if(!s || !SG[s]) return "";
+  return '<svg viewBox="0 0 100 100" preserveAspectRatio="none">'
+       + '<g fill="none" stroke="var(--shape)" stroke-width="1.1" stroke-linejoin="round">'
+       + shapePath(s, k) + '</g></svg>';
+}
+function guideSVG(mode){
+  if(mode === 'none') return "";
+  let lines = '<line x1="50" y1="0" x2="50" y2="100"/>';               // 세로 중앙선
+  if(mode === 'cross') lines += '<line x1="0" y1="50" x2="100" y2="50"/>';
+  return '<svg viewBox="0 0 100 100" preserveAspectRatio="none">'
+       + '<g stroke="var(--guide)" stroke-width="1" stroke-dasharray="3.5 3">'
+       + lines + '</g></svg>';
+}
+
+/* ===================== 줄 배치 (9칸 · 낱말 안 끊기) ===================== */
+const COLS = 9, PAIRS = 5;   // 예시줄 5개 + 연습줄 5개 = 10줄
+
+/* 문장부호 처리
+   · 마침표 . 쉼표 ,  → 칸을 따로 쓰지 않고 앞 글자 칸의 오른쪽 아래에 붙여 찍음
+   · 물음표 ? 느낌표 ! → 자기 칸을 쓰되 칸 왼쪽에 붙여 씀 (뒤 띄어쓰기 칸을 겸함) */
+const TAILP = new Set(['.', ',']);
+const SOLOP = new Set(['?', '!']);
+
+// 낱말 하나를 칸 단위로 쪼갭니다. 칸 = {c:글자, t:붙는 부호, L:왼쪽정렬 부호}
+function tokenize(word){
+  const out = [];
+  for(const ch of Array.from(word)){
+    const last = out[out.length - 1];
+    if(TAILP.has(ch) && last && last.c) last.t = (last.t || '') + ch;
+    else if(SOLOP.has(ch)) out.push({c:ch, L:1});
+    else out.push({c:ch});
+  }
+  return out;
+}
+
+function layout(text){
+  const rows = [];
+  text.split(/\n/).forEach(par=>{
+    let row = [];
+    const words = par.split(/\s+/).filter(w=>w.length > 0);
+    if(words.length === 0){ rows.push([]); return; }
+    words.forEach(w=>{
+      const cells = tokenize(w);
+      if(!cells.length) return;
+      if(cells.length > COLS){                       // 아주 긴 낱말은 잘라서
+        if(row.length){ rows.push(row); row = []; }
+        for(let i=0;i<cells.length;i+=COLS){
+          const seg = cells.slice(i,i+COLS);
+          if(seg.length === COLS){ rows.push(seg); }
+          else { row = seg; }
+        }
+        return;
+      }
+      // 앞 칸이 ?·! 면 그 칸이 띄어쓰기를 겸하므로 빈 칸을 넣지 않습니다
+      const sep = (row.length && !row[row.length-1].L) ? 1 : 0;
+      if(row.length + sep + cells.length > COLS){ rows.push(row); row = cells.slice(); }
+      else { if(sep) row.push({c:''}); cells.forEach(x=>row.push(x)); }
+    });
+    if(row.length) rows.push(row);
+  });
+  return rows.filter((r,i,a)=> r.length>0 || (i>0 && i<a.length-1));
+}
+
+/* ===================== 주제별 이야기 자동 만들기 =====================
+   인터넷 없이 동작해야 하므로 주제마다 낱말 창고와 문장 틀을 넣어 두고
+   누를 때마다 무작위로 조합합니다. 조사(은/는·이/가·와/과)는 받침을 보고 고릅니다. */
+function hasJong(w){
+  const c = w.charCodeAt(w.length-1);
+  return c >= 0xAC00 && c <= 0xD7A3 && ((c - 0xAC00) % 28) !== 0;
+}
+const J = (w,a,b) => w + (hasJong(w) ? a : b);          // J('크롱','은','는')
+const pick = a => a[Math.floor(Math.random()*a.length)];
+const pick2 = a => { const i = Math.floor(Math.random()*a.length);
+  return [a[i], a[(i + 1 + Math.floor(Math.random()*(a.length-1))) % a.length]]; };
+
+const THEMES = {
+  ppo: { label:"뽀로로",
+    who:["뽀로로","크롱","에디","포비","루피","패티"],
+    where:["눈밭","얼음집","숲속","언덕","눈사람 옆","놀이터"],
+    act:["썰매를 타요","신나게 놀아요","노래를 불러요","친구를 도와요",
+         "눈싸움을 해요","낚시를 해요","같이 웃어요","눈사람을 만들어요"],
+    feel:["즐거워요","신나요","행복해요","재미있어요","기분이 좋아요"],
+    pat:[ (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.act);},
+          (t)=>{const w=pick(t.who); return pick(t.where)+'에서 '+J(w,'은','는')+' '+pick(t.act);},
+          (t)=>{const [a,b]=pick2(t.who); return J(a,'과','와')+' '+J(b,'은','는')+' '+pick(t.act);},
+          (t)=>{const w=pick(t.who); return '오늘도 '+J(w,'은','는')+' '+pick(t.feel);} ]
+  },
+  dino: { label:"공룡",
+    who:["티라노","브라키오","트리케라","스테고","프테라","아기 공룡","엄마 공룡"],
+    where:["숲","늪","들판","바닷가","화산 앞","커다란 나무 아래"],
+    act:["크게 울어요","풀을 뜯어 먹어요","알을 지켜요","하늘을 날아요",
+         "쿵쿵 걸어요","발자국을 남겨요","물을 마셔요","꼬리를 흔들어요"],
+    feel:["힘이 세요","목이 길어요","이가 뾰족해요","발이 아주 커요","등에 뿔이 있어요"],
+    pat:[ (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.act);},
+          (t)=>{const w=pick(t.who); return pick(t.where)+'에서 '+J(w,'은','는')+' '+pick(t.act);},
+          (t)=>{const w=pick(t.who); return '아주 큰 '+J(w,'이','가')+' 나타나요';},
+          (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.feel);} ]
+  },
+  talchum: { label:"탈춤",
+    who:["광대","각시","양반","할아버지","언니","오빠","우리 형","아이들"],
+    where:["마당","무대","놀이터","마을 앞","큰 나무 아래"],
+    thing:["장구","꽹과리","북","징","부채","한삼"],
+    act:["덩실덩실 춤춰요","어깨를 들썩여요","빙글빙글 돌아요","장단에 맞춰 놀아요",
+         "크게 웃어요","팔을 활짝 펴요","발을 굴러요"],
+    feel:["신이 나요","흥겨워요","웃음이 나요","어깨가 들썩여요"],
+    pat:[ (t)=>{const w=pick(t.who); return J(w,'이','가')+' 탈을 써요';},
+          (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.act);},
+          (t)=>pick(t.thing)+' 소리에 맞춰 '+pick(t.act.filter(a=>!a.includes('맞춰'))),
+          (t)=>{const w=pick(t.who); return pick(t.where)+'에서 '+J(w,'은','는')+' '+pick(t.act);},
+          (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.feel);} ]
+  },
+  fish: { label:"물고기",
+    who:["붕어","잉어","고등어","가오리","해마","열대어","아기 물고기","작은 새우"],
+    where:["강물","바다","개울","연못","수족관","물풀 사이"],
+    act:["헤엄쳐요","꼬리를 흔들어요","물풀 사이에 숨어요","거품을 뽀글뽀글 내요",
+         "반짝반짝 빛나요","친구를 따라가요","돌 밑으로 들어가요"],
+    feel:["비늘이 반짝여요","꼬리가 예뻐요","눈이 동그래요","몸이 아주 작아요"],
+    pat:[ (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.act);},
+          (t)=>{const w=pick(t.who); return pick(t.where)+'에서 '+J(w,'은','는')+' '+pick(t.act);},
+          (t)=>{const w=pick(t.who); return J(w,'이','가')+' 물 위로 뛰어올라요';},
+          (t)=>{const [a,b]=pick2(t.who); return J(a,'과','와')+' '+J(b,'은','는')+' '+pick(t.act);},
+          (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.feel);} ]
+  },
+
+  /* ── 그림책 주제 ─────────────────────────────────────────────
+     책 문장을 그대로 옮기지 않고, 각 책의 배경과 소재만 빌려
+     1학년이 쓰기 좋은 짧은 문장으로 새로 지었습니다.            */
+  ok: { label:"틀려도 괜찮아", book:1,
+    who:["친구","짝꿍","동생","아이","우리 반","언니","오빠"],
+    where:["교실","학교","자리","칠판 앞","운동장"],
+    act:["손을 번쩍 들어요","큰 소리로 말해요","다시 한 번 해 봐요","천천히 생각해요",
+         "씩씩하게 대답해요","서로 도와줘요","끝까지 해내요"],
+    feel:["틀려도 괜찮아요","참 잘했어요","용기가 나요","마음이 편해요","하나도 안 무서워요"],
+    pat:[ (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.act);},
+          (t)=>{const w=pick(t.who); return pick(t.where)+'에서 '+J(w,'은','는')+' '+pick(t.act);},
+          (t)=>{const w=pick(t.who); return J(w,'이','가')+' 틀려도 괜찮아요';},
+          (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.feel);},
+          ()=>'틀려도 괜찮아요 다시 해 봐요' ]
+  },
+  candy: { label:"알사탕", book:1,
+    who:["아이","동동이","친구","강아지","할머니","아빠"],
+    thing:["소파","강아지","낙엽","나무","구슬","마루"],
+    color:["알록달록한","동그란","무지개빛","하얀","까만","반짝이는"],
+    act:["알사탕을 먹어요","마음속 말을 들어요","가만히 귀 기울여요","조용히 웃어요",
+         "살며시 눈을 감아요","사탕을 손에 쥐어요"],
+    feel:["마음이 따뜻해요","참 신기해요","웃음이 나요","눈물이 핑 돌아요","기분이 좋아져요"],
+    pat:[ (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.act);},
+          (t)=>pick(t.color)+' 알사탕을 입에 쏙 넣어요',
+          (t)=>{const w=pick(t.thing); return J(w,'이','가')+' 말을 걸어요';},
+          (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.feel);} ]
+  },
+  poop: { label:"강아지 똥", book:1,
+    who:["강아지 똥","민들레","참새","흙덩이","병아리","작은 싹"],
+    where:["담벼락 옆","골목길","밭","흙 속","길가","돌담 밑"],
+    act:["혼자 울어요","비를 맞아요","흙 속으로 스며요","봄을 기다려요",
+         "별을 바라봐요","가만히 앉아 있어요","노란 꽃을 피워요"],
+    feel:["쓸모가 있어요","참 소중해요","마음이 따뜻해요","정말 예뻐요","외롭지 않아요"],
+    pat:[ (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.act);},
+          (t)=>{const w=pick(t.who); return pick(t.where)+'에서 '+J(w,'은','는')+' '+pick(t.act);},
+          (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.feel);},
+          ()=>'민들레가 노랗게 피어나요' ]
+  },
+  melon: { label:"수박 수영장", book:1,
+    who:["아이들","동생","친구","개구리","오리","나비","할머니"],
+    where:["수박 속","수박 수영장","씨앗 미끄럼틀","껍질 위","물속","그늘"],
+    act:["첨벙첨벙 헤엄쳐요","미끄럼을 타요","수박씨를 뱉어요","물장구를 쳐요",
+         "수박을 한 입 먹어요","시원하게 놀아요","낮잠을 자요"],
+    feel:["정말 시원해요","너무 신나요","여름이 좋아요","배가 불러요","웃음이 나요"],
+    pat:[ (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.act);},
+          (t)=>{const w=pick(t.who); return pick(t.where)+'에서 '+J(w,'은','는')+' '+pick(t.act);},
+          (t)=>{const [a,b]=pick2(t.who); return J(a,'과','와')+' '+J(b,'은','는')+' '+pick(t.act);},
+          (t)=>{const w=pick(t.who); return J(w,'은','는')+' '+pick(t.feel);},
+          ()=>'커다란 수박이 쩍 갈라져요',
+          ()=>'수박이 아주 달콤해요' ]
+  }
+};
+
+// 페이지 수에 딱 맞게 문장을 채웁니다 (한 줄 9칸 × 예시 5줄 = 한 장)
+function makeStory(key, pages){
+  const t = THEMES[key]; if(!t) return "";
+  const maxRows = pages * PAIRS, lines = [];
+  // 안 맞는 문장이 나와도 멈추지 말고 더 짧은 문장을 계속 찾아 분량을 꽉 채웁니다
+  let miss = 0;
+  for(let guard=0; guard<800 && miss<80; guard++){
+    const s = pick(t.pat)(t) + '.';        // 마침표는 앞 글자 칸에 붙으므로 칸을 쓰지 않습니다
+    if(lines.includes(s)){ miss++; continue; }
+    if(!lines.length){ lines.push(s); miss = 0; continue; }
+    if(layout(lines.concat(s).join('\n')).length > maxRows){ miss++; continue; }
+    lines.push(s); miss = 0;
+  }
+  return lines.join('\n');
+}
+
+/* ============ 자음 / 모음 분리 (픽셀 단위 정확) ============
+   직선으로 자르면 ㅓ·ㅕ처럼 가로획이 왼쪽으로 뻗는 모음에서 반드시 획이 잘립니다
+   (처 = 자음 x9~62, 모음 x55~83 — 가로 범위가 겹쳐 어떤 세로선으로도 못 가릅니다).
+   그래서 글자를 보이지 않는 캔버스에 그린 뒤 붙어 있는 획 덩어리(연결 성분)를
+   찾아냅니다. 세로형 모음은 항상 글자 전체 높이를 꽉 채우고 오른쪽 끝에 닿으므로
+   그 덩어리만 모음으로, 나머지를 자음으로 가릅니다. 이렇게 만든 마스크로 두 겹을
+   각각 오려내므로 획이 잘리거나 조각이 남는 일이 원천적으로 없습니다.          */
+const MASK_OK = (()=>{ try{
+  return CSS.supports('mask-image','url(a)') || CSS.supports('-webkit-mask-image','url(a)');
+}catch(e){ return false; } })();
+
+const partCache = new Map();
+function glyphParts(ch, fontCss){
+  const key = ch + '|' + fontCss;
+  if(partCache.has(key)) return partCache.get(key);
+  const v = MASK_OK ? buildParts(ch, fontCss) : null;
+  partCache.set(key, v);
+  return v;
+}
+
+function buildParts(ch, fontCss){
+  const S = 100, H = 170, BASE = 125;      // S = 1em
+  const cv = document.createElement('canvas'); cv.width = S; cv.height = H;
+  const g = cv.getContext('2d', {willReadFrequently:true});
+  let data, asc, desc, N = S*H;
+  try{
+    g.font = S + 'px ' + fontCss;
+    const m = g.measureText(ch);
+    asc = m.fontBoundingBoxAscent; desc = m.fontBoundingBoxDescent;
+    if(!(asc > 0) || !(desc >= 0)) return null;
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = '#fff';
+    g.fillText(ch, (S - m.width)/2, BASE);   // CSS의 text-align:center와 같은 배치
+    data = g.getImageData(0,0,S,H).data;
+  }catch(e){ return null; }
+
+  const ink = new Uint8Array(N);
+  for(let i=0;i<N;i++) ink[i] = data[i*4+3] > 40 ? 1 : 0;
+
+  // ── 연결 성분(붙어 있는 획 덩어리) 찾기
+  const lab = new Int32Array(N).fill(-1), boxes = [], st = [];
+  for(let p=0;p<N;p++){
+    if(!ink[p] || lab[p] >= 0) continue;
+    const id = boxes.length; boxes.push({x0:S,x1:-1,y0:H,y1:-1});
+    lab[p] = id; st.push(p);
+    while(st.length){
+      const q = st.pop(), qx = q % S, qy = (q / S) | 0, b = boxes[id];
+      if(qx < b.x0) b.x0 = qx;  if(qx > b.x1) b.x1 = qx;
+      if(qy < b.y0) b.y0 = qy;  if(qy > b.y1) b.y1 = qy;
+      for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){
+        const nx = qx+dx, ny = qy+dy;
+        if(nx<0||nx>=S||ny<0||ny>=H) continue;
+        const n = ny*S+nx;
+        if(ink[n] && lab[n] < 0){ lab[n] = id; st.push(n); }
+      }
+    }
+  }
+  if(boxes.length < 2) return null;
+
+  const IT = Math.min(...boxes.map(b=>b.y0)), IB = Math.max(...boxes.map(b=>b.y1));
+  const IR = Math.max(...boxes.map(b=>b.x1)), ih = IB - IT + 1;
+  // 세로형 모음 = 잉크 전체 높이의 85% 이상 + 오른쪽 끝에 닿는 덩어리
+  const isV = boxes.map(b => ((b.y1-b.y0+1)/ih >= 0.85) && (b.x1 >= IR - 8));
+  if(!isV.some(Boolean) || !isV.some(v=>!v)) return null;
+
+  // 자음 덩어리들의 중심 (축소 기준점)
+  let cx0=S, cx1=-1, cy0=H, cy1=-1;
+  boxes.forEach((b,i)=>{ if(isV[i]) return;
+    cx0=Math.min(cx0,b.x0); cx1=Math.max(cx1,b.x1);
+    cy0=Math.min(cy0,b.y0); cy1=Math.max(cy1,b.y1); });
+
+  // CSS 상자(1em)와 세로 정렬 맞추기: line-height:1em일 때 기준선 위치
+  const baseCss = (S - (asc + desc))/2 + asc;
+  const off = Math.round(BASE - baseCss);
+
+  const mask = wantV => {
+    const c = document.createElement('canvas'); c.width = S; c.height = S;
+    const cg = c.getContext('2d');
+    const im = cg.createImageData(S,S), d = im.data;
+    for(let y=0;y<S;y++){
+      const sy = y + off;
+      if(sy < 0 || sy >= H) continue;
+      for(let x=0;x<S;x++){
+        // 안티에일리어싱 가장자리까지 덮도록 2px 확장
+        let on = 0;
+        for(let dy=-2; dy<=2 && !on; dy++) for(let dx=-2; dx<=2 && !on; dx++){
+          const nx=x+dx, ny=sy+dy;
+          if(nx<0||nx>=S||ny<0||ny>=H) continue;
+          const n=ny*S+nx;
+          if(ink[n] && isV[lab[n]] === wantV) on = 1;
+        }
+        if(on){ const o=(y*S+x)*4; d[o]=d[o+1]=d[o+2]=255; d[o+3]=255; }
+      }
+    }
+    cg.putImageData(im,0,0);
+    return c.toDataURL('image/png');
+  };
+
+  return {
+    c: mask(false), v: mask(true),
+    ox: (((cx0+cx1+1)/2) / S * 100).toFixed(1),
+    oy: (((cy0+cy1+1)/2 - off) / S * 100).toFixed(1)
+  };
+}
+
+/* ===================== 렌더링 ===================== */
+const $ = id => document.getElementById(id);
+
+function cellHTML(cell, opt, showChar){
+  const ch = (cell && cell.c) ? cell.c : "";
+  const s = shapeOf(ch);
+  let inner = "";
+  inner += guideSVG(opt.guide);
+  if(opt.shape && s && (showChar || opt.shapeEven)) inner += shapeSVG(s, opt.k);
+  if(showChar && ch){
+    // ◁형만 — 획 덩어리를 분석해 자음/모음 마스크를 만들고 자음 겹만 축소.
+    // 분석에 실패하면 축소를 포기하고 원래 글자 그대로 그립니다 (오류 0).
+    const p = (opt.conShrink && s === 'L') ? glyphParts(ch, opt.font) : null;
+    if(p){
+      inner += '<div class="ch sp"><span class="box">'
+             +   '<span class="clipC" style="-webkit-mask-image:url('+p.c+');mask-image:url('+p.c+');'
+             +       'transform-origin:'+p.ox+'% '+p.oy+'%">'+ch+'</span>'
+             +   '<span class="clipV" style="-webkit-mask-image:url('+p.v+');mask-image:url('+p.v+')">'+ch+'</span>'
+             + '</span></div>';
+    } else {
+      inner += '<div class="ch">'+esc(ch)+'</div>';
+    }
+    // 마침표·쉼표는 같은 칸 오른쪽 아래에 (연습 줄에는 찍지 않음)
+    if(cell.t) inner += '<div class="tailwrap"><span><i>'+esc(cell.t)+'</i></span></div>';
+  }
+  const cls = 'cell' + (s ? ' s'+s : '') + (cell && cell.L ? ' solo' : '')
+            + (opt.dark && showChar ? ' dark' : '');
+  return '<div class="'+cls+'">'+inner+'</div>';
+}
+
+const LEGEND = [
+  ["L","◁형","세로형 모음 ㅏ ㅑ ㅓ ㅕ ㅣ 앞에 자음이 있고 <b>받침이 없는</b> 글꼴", "가 나 다"],
+  ["T","△형","가로형 모음 ㅗ ㅛ ㅜ ㅠ ㅡ 위에 자음이 있고 <b>받침이 없는</b> 글꼴", "고 노 두"],
+  ["S","□형","세로형 모음이 들어가고 <b>받침이 있는</b> 글꼴", "간 달 밥"],
+  ["D","◇형","가로형 모음이 들어가고 <b>받침이 있는</b> 글꼴", "곰 물 꽃"]
+];
+function legendHTML(){
+  return '<div class="plegend">' + LEGEND.map(([k,n,d,ex])=>
+    '<div class="li"><svg viewBox="0 0 100 100">'
+    + '<g fill="none" stroke="var(--shape)" stroke-width="4" stroke-linejoin="round">'
+    + shapePath(k, 1.15) + '</g></svg>'
+    + '<span><b style="color:var(--accent)">'+n+'</b> '+d+'<br><i style="color:#999">예) '+ex+'</i></span></div>'
+  ).join('') + '</div>';
+}
+
+function render(){
+  const opt = {
+    shape:  $('optShape').checked,
+    guide:  $('optGuide').value,
+    dark:   $('optDark').checked,
+    legend: $('optLegend').checked,
+    shapeEven: $('optShapeOnEven').checked,
+    conShrink: $('optCon').checked,
+    font:   $('font').value
+  };
+  // 글자 크기 / 세로 위치 (칸 21mm 기준)
+  const CELL_MM = 21;
+  const sz = +$('glyphSize').value, nz = +$('glyphNudge').value;
+  document.documentElement.style.setProperty('--glyph', (CELL_MM*sz/100).toFixed(2)+'mm');
+  document.documentElement.style.setProperty('--nudge', (CELL_MM*nz/400).toFixed(2)+'mm');
+  $('szVal').textContent = sz+'% (' + (CELL_MM*sz/100).toFixed(1) + 'mm)';
+  $('nzVal').textContent = (nz>0?'+':'')+nz;
+  // 도형 배율: 글자 크기(기준 67%)에 자동 연동 + 슬라이더 보정
+  const shp = +$('shapeScale').value;
+  opt.k = (sz / 67) * (shp / 100);
+  $('shVal').textContent = shp+'%';
+  // ◁형 자음(첫소리)만 축소 — 경계는 글자마다 자동 측정, 여기선 배율만
+  const cs = +$('cScale').value;
+  document.documentElement.style.setProperty('--cscale', (cs/100).toFixed(2));
+  $('csVal').textContent = cs+'%';
+
+  const text = $('text').value;
+  const rows = layout(text);
+  const usedRows = Math.max(rows.length, 1);
+  const pageCount = Math.max(1, Math.ceil(usedRows / PAIRS));
+  $('count').textContent = '글자 ' + Array.from(text).filter(c=>/\S/.test(c)).length
+      + '자 · 예시 줄 ' + rows.length + '개 · 인쇄 ' + pageCount + '장';
+
+  const title = $('title').value || '';
+  const name  = $('name').value || '';
+  const date  = $('date').value || '';
+
+  let html = '';
+  for(let p=0; p<pageCount; p++){
+    html += '<div class="page">';
+    html += '<div class="phead"><div class="ptitle">'+esc(title)+'</div>'
+          + '<div class="pmeta"><div>이름 <span>'+esc(name)+'</span></div>'
+          + '<div>날짜 <span>'+esc(date)+'</span></div></div></div>';
+    if(opt.legend && p===0) html += legendHTML();
+    html += '<div class="grid">';
+    for(let i=0;i<PAIRS;i++){
+      const row = rows[p*PAIRS + i] || [];
+      // 예시 줄 (도형 + 연한 글자)
+      for(let c=0;c<COLS;c++) html += cellHTML(row[c] || null, opt, true);
+      // 연습 줄 (같은 도형만)
+      for(let c=0;c<COLS;c++) html += cellHTML(row[c] || null, opt, false);
+    }
+    html += '</div>';
+    html += '<div class="pfoot"><span>◁ 세로모음·받침없음　△ 가로모음·받침없음　□ 세로모음·받침있음　◇ 가로모음·받침있음</span>'
+          + '<span>'+(p+1)+' / '+pageCount+'</span></div>';
+    html += '</div>';
+  }
+  $('sheets').innerHTML = html;
+  document.querySelectorAll('.cell .ch, .cell .tailwrap')
+    .forEach(e=> e.style.fontFamily = $('font').value);
+}
+function esc(s){return String(s).replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]));}
+
+/* ===================== 프리셋 채우기 ===================== */
+(function initPreset(){
+  const sel = $('preset');
+  PRESETS.forEach(grp=>{
+    const og = document.createElement('optgroup'); og.label = grp.g;
+    grp.items.forEach(it=>{
+      const o = document.createElement('option'); o.value = it.t; o.textContent = it.n;
+      og.appendChild(o);
+    });
+    sel.appendChild(og);
+  });
+})();
+
+$('btnReplace').onclick = ()=>{ $('text').value = $('preset').value; render(); };
+$('btnAdd').onclick = ()=>{
+  const cur = $('text').value.trim();
+  $('text').value = (cur ? cur + "\n" : "") + $('preset').value; render();
+};
+$('btnClear').onclick = ()=>{ $('text').value = ""; render(); };
+
+/* ── 주제별 이야기 만들기 ── */
+let lastTheme = null;
+function runStory(key){
+  if(!key) return;
+  lastTheme = key;
+  document.querySelectorAll('.story').forEach(b=>{
+    const on = b.dataset.t === key;
+    b.style.background = on ? 'var(--accent)' : '#fff';
+    b.style.color      = on ? '#fff' : 'var(--accent)';
+  });
+  $('text').value = makeStory(key, +$('storyPages').value);
+  const t = THEMES[key];
+  $('title').value = (t.book ? '『'+t.label+'』' : t.label) + ' 이야기 쓰기';
+  render();
+}
+document.querySelectorAll('.story').forEach(b=> b.onclick = ()=> runStory(b.dataset.t));
+$('btnStoryAgain').onclick = ()=> runStory(lastTheme || 'ppo');
+$('storyPages').onchange = ()=>{ if(lastTheme) runStory(lastTheme); };
+$('btnPrint').onclick = ()=> window.print();
+
+const TUNERS = ['glyphSize','glyphNudge','shapeScale','cScale'];
+['text','title','name','date'].concat(TUNERS)
+  .forEach(id=> $(id).addEventListener('input', render));
+['optShape','optGuide','optDark','optLegend','optShapeOnEven','optCon','font'].concat(TUNERS)
+  .forEach(id=> $(id).addEventListener('change', render));
+$('btnFit').onclick = ()=>{
+  $('glyphSize').value = 67; $('glyphNudge').value = 0; $('shapeScale').value = 100;
+  $('cScale').value = 85;
+  $('optCon').checked = true;
+  render();
+};
+
+/* ===================== 저장 / 불러오기 =====================
+   글과 설정을 이 컴퓨터(브라우저)에 보관합니다. 자동 저장 + 이름 붙여 여러 개 보관 +
+   .json 파일 백업. 브라우저가 저장을 막는 환경에서는 파일 백업으로 안내합니다. */
+const FIELDS = {
+  val: ['text','title','name','date','font','glyphSize','glyphNudge','shapeScale','cScale',
+        'optGuide','storyPages'],
+  chk: ['optShape','optDark','optLegend','optShapeOnEven','optCon']
+};
+const getState = ()=>{
+  const s = {};
+  FIELDS.val.forEach(id=> s[id] = $(id).value);
+  FIELDS.chk.forEach(id=> s[id] = $(id).checked);
+  return s;
+};
+const setState = s =>{
+  if(!s) return;
+  FIELDS.val.forEach(id=>{ if(s[id] !== undefined) $(id).value = s[id]; });
+  FIELDS.chk.forEach(id=>{ if(s[id] !== undefined) $(id).checked = s[id]; });
+  render();
+};
+
+let STORAGE_OK = true;
+const LS = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }
+             catch(e){ STORAGE_OK = false; return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }
+             catch(e){ STORAGE_OK = false; return false; } }
+};
+const K_LAST = 'hangul.last', K_ALL = 'hangul.sheets';
+
+function refreshList(sel){
+  const all = LS.get(K_ALL, {}), names = Object.keys(all).sort();
+  $('savedList').innerHTML = '<option value="">— 저장된 학습지 ('+names.length+'개) —</option>'
+    + names.map(n=>'<option value="'+esc(n)+'">'+esc(n)+'</option>').join('');
+  if(sel) $('savedList').value = sel;
+}
+
+$('btnSave').onclick = ()=>{
+  const n = $('saveName').value.trim();
+  if(!n){ $('saveName').focus(); alert('저장할 이름을 먼저 적어주세요.'); return; }
+  const all = LS.get(K_ALL, {});
+  if(all[n] && !confirm('"'+n+'" 이(가) 이미 있습니다. 덮어쓸까요?')) return;
+  all[n] = getState();
+  if(LS.set(K_ALL, all)){ refreshList(n); flash('"'+n+'" 저장했습니다.'); }
+  else alert('이 브라우저에서는 저장이 막혀 있습니다. "파일로 백업"을 이용해 주세요.');
+};
+$('savedList').onchange = e =>{
+  const n = e.target.value; if(!n) return;
+  setState(LS.get(K_ALL, {})[n]);
+  $('saveName').value = n;
+};
+$('btnDelete').onclick = ()=>{
+  const n = $('savedList').value;
+  if(!n){ alert('삭제할 학습지를 목록에서 고르세요.'); return; }
+  if(!confirm('"'+n+'" 을(를) 삭제할까요?')) return;
+  const all = LS.get(K_ALL, {}); delete all[n];
+  LS.set(K_ALL, all); refreshList(); flash('삭제했습니다.');
+};
+
+$('btnExport').onclick = ()=>{
+  const data = { kind:'한글쓰기연습', 저장일: new Date().toLocaleString('ko-KR'),
+                 현재: getState(), 목록: LS.get(K_ALL, {}) };
+  const b = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(b);
+  a.download = '한글쓰기연습_백업.json';
+  a.click();
+  setTimeout(()=> URL.revokeObjectURL(a.href), 2000);
+};
+$('btnImport').onclick = ()=> $('fileIn').click();
+$('fileIn').onchange = e =>{
+  const f = e.target.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = ()=>{
+    try{
+      const d = JSON.parse(r.result);
+      if(d.목록){ LS.set(K_ALL, Object.assign(LS.get(K_ALL, {}), d.목록)); refreshList(); }
+      if(d.현재) setState(d.현재);
+      flash('백업을 불러왔습니다.');
+    }catch(err){ alert('백업 파일을 읽을 수 없습니다.'); }
+    e.target.value = '';
+  };
+  r.readAsText(f);
+};
+
+let flashT;
+function flash(msg){
+  const el = $('saveHint');
+  if(!flashT) flash._orig = el.innerHTML;
+  el.innerHTML = '<b style="color:var(--accent)">✓ '+esc(msg)+'</b>';
+  clearTimeout(flashT);
+  flashT = setTimeout(()=>{ el.innerHTML = flash._orig; flashT = null; }, 2200);
+}
+
+// 입력이 바뀔 때마다 마지막 상태를 자동 보관
+let autoT;
+document.addEventListener('input', ()=>{
+  clearTimeout(autoT);
+  autoT = setTimeout(()=> LS.set(K_LAST, getState()), 400);
+});
+document.addEventListener('change', ()=> LS.set(K_LAST, getState()));
+
+/* ===================== 첫 화면 ===================== */
+const saved = LS.get(K_LAST, null);
+if(saved){
+  setState(saved);
+} else {
+  $('text').value = "가 나 다 라 먀 뱌 샤 야 저\n처 커 터 펴 혀 치 마 피 리\n"
+                  + "고 노 도 로 묘 뵤 쇼 요 크\n간 달 밥 산 별 손 집 밤 컵";
+  const t = new Date();
+  $('date').value = t.getFullYear()+". "+(t.getMonth()+1)+". "+t.getDate()+".";
+  render();
+}
+refreshList();
+if(!STORAGE_OK){
+  $('saveHint').innerHTML = '<b style="color:var(--accent)">이 브라우저에서는 자동 저장이 막혀 있습니다.</b> '
+    + '"파일로 백업"으로 .json 파일을 내려받아 보관하고, 다음에 "백업 불러오기"로 되살리세요.';
+}
+</script>
+</body>
+</html>

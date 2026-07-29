@@ -59,7 +59,21 @@
     border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;
   }
   .btn.ghost{background:#fff;color:var(--accent)}
+  .btn.on{background:var(--accent);color:#fff}
   .btn:active{transform:translateY(1px)}
+
+  /* 오로라 강조 — 내용을 고르면 다음에 누를 버튼 테두리에서 빛이 돕니다.
+     버튼을 누르거나 8초가 지나면 저절로 꺼집니다. */
+  .btn.aurora{position:relative;isolation:isolate;overflow:hidden;
+              background:transparent;border-color:transparent}
+  .btn.aurora::before{content:'';position:absolute;z-index:-2;left:50%;top:50%;
+    width:260%;aspect-ratio:1;transform:translate(-50%,-50%);
+    background:conic-gradient(#c8102e,#f0803c,#f5c542,#e0559b,#8b6cf0,#c8102e);
+    animation:auroraspin 2.6s linear infinite}
+  .btn.aurora::after{content:'';position:absolute;z-index:-1;inset:2px;
+    border-radius:4px;background:#fff}
+  @keyframes auroraspin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){ .btn.aurora::before{animation:none} }
   .hint{font-size:11px;color:#8b93a1;line-height:1.6}
   .legendbar{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px}
   .legendbar div{font-size:11px;color:#4b5563;background:#f6f7f9;border:1px solid #e9ecf1;
@@ -146,7 +160,8 @@
 <div class="panel">
   <div id="installBar" style="display:none;align-items:center;gap:10px;background:#fdf3f4;
        border:1px solid #f0dfe1;border-radius:8px;padding:10px 12px;margin-bottom:14px">
-    <img src="icons/icon-192.png" alt="" width="34" height="34" style="border-radius:8px">
+    <img src="icons/icon-192.png" alt="" width="34" height="34" style="border-radius:8px"
+         onerror="this.style.display='none'">
     <div style="flex:1;min-width:180px">
       <div style="font-size:13px;font-weight:700">앱으로 설치하기</div>
       <div style="font-size:11.5px;color:#6b7280">바탕화면 아이콘으로 바로 열리고, 인터넷이 없어도 씁니다.</div>
@@ -172,6 +187,9 @@
       <label>교과 내용 자동입력 — 1학년 국어 단원별 낱말</label>
       <select id="preset"></select>
     </div>
+    <input type="checkbox" id="optFill" style="display:none">
+    <button type="button" class="btn ghost" id="btnFill"
+            title="A4 마지막 장의 빈 줄이 없어질 때까지 내용을 반복해서 채웁니다">□ A4 가득 채우기</button>
     <button class="btn ghost" id="btnAdd">➕ 뒤에 추가</button>
     <button class="btn ghost" id="btnReplace">↻ 새로 바꾸기</button>
     <button class="btn ghost" id="btnClear">✕ 비우기</button>
@@ -784,8 +802,22 @@ function render(){
   const rows = layout(text);
   const usedRows = Math.max(rows.length, 1);
   const pageCount = Math.max(1, Math.ceil(usedRows / PAIRS));
+
+  // A4 가득 채우기 — 마지막 장에 빈 줄이 남으면 내용을 처음부터 되풀이해 채웁니다
+  const fill = $('optFill').checked;
+  $('btnFill').classList.toggle('on', fill);
+  $('btnFill').textContent = (fill ? '■' : '□') + ' A4 가득 채우기';
+  const written = rows.length;
+  if(fill){
+    const src = rows.filter(r => r.some(c => c && c.c));
+    if(src.length) for(let i = 0; rows.length < pageCount * PAIRS; i++)
+      rows.push(src[i % src.length]);
+  }
+
   $('count').textContent = '글자 ' + Array.from(text).filter(c=>/\S/.test(c)).length
-      + '자 · 예시 줄 ' + rows.length + '개 · 인쇄 ' + pageCount + '장';
+      + '자 · 예시 줄 ' + rows.length + '개'
+      + (fill && rows.length > written ? ' (반복 ' + (rows.length - written) + '줄 채움)' : '')
+      + ' · 인쇄 ' + pageCount + '장';
 
   const title = $('title').value || '';
   const name  = $('name').value || '';
@@ -830,12 +862,32 @@ function esc(s){return String(s).replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>
   });
 })();
 
-$('btnReplace').onclick = ()=>{ $('text').value = $('preset').value; render(); };
+/* 오로라 강조 — 내용을 고르면 다음에 누를 버튼을 빛나게 하고,
+   그 버튼을 누르거나 8초가 지나면 끕니다. */
+const auroraT = {};
+function aurora(id){
+  const b = $(id); if(!b) return;
+  b.classList.add('aurora');
+  clearTimeout(auroraT[id]);
+  auroraT[id] = setTimeout(()=> b.classList.remove('aurora'), 8000);
+}
+function auroraOff(id){
+  const b = $(id); if(b) b.classList.remove('aurora');
+  clearTimeout(auroraT[id]);
+}
+$('preset').addEventListener('change', ()=> aurora('btnReplace'));
+
+$('btnReplace').onclick = ()=>{
+  $('text').value = $('preset').value; auroraOff('btnReplace'); render();
+};
 $('btnAdd').onclick = ()=>{
   const cur = $('text').value.trim();
-  $('text').value = (cur ? cur + "\n" : "") + $('preset').value; render();
+  $('text').value = (cur ? cur + "\n" : "") + $('preset').value;
+  auroraOff('btnReplace'); render();
 };
 $('btnClear').onclick = ()=>{ $('text').value = ""; render(); };
+$('btnFill').onclick  = ()=>{ $('optFill').checked = !$('optFill').checked;
+  LS.set(K_LAST, getState()); render(); };
 
 /* ── 주제별 이야기 만들기 ── */
 let lastTheme = null;
@@ -852,9 +904,10 @@ function runStory(key){
   $('title').value = (t.book ? '『'+t.label+'』' : t.label) + ' 이야기 쓰기';
   render();
 }
-document.querySelectorAll('.story').forEach(b=> b.onclick = ()=> runStory(b.dataset.t));
-$('btnStoryAgain').onclick = ()=> runStory(lastTheme || 'ppo');
-$('storyPages').onchange = ()=>{ if(lastTheme) runStory(lastTheme); };
+document.querySelectorAll('.story').forEach(b=>
+  b.onclick = ()=>{ runStory(b.dataset.t); aurora('btnStoryAgain'); });
+$('btnStoryAgain').onclick = ()=>{ runStory(lastTheme || 'ppo'); auroraOff('btnStoryAgain'); };
+$('storyPages').onchange = ()=>{ if(lastTheme){ runStory(lastTheme); aurora('btnStoryAgain'); } };
 $('btnPrint').onclick = ()=> window.print();
 
 const TUNERS = ['glyphSize','glyphNudge','shapeScale','cScale'];
@@ -875,7 +928,7 @@ $('btnFit').onclick = ()=>{
 const FIELDS = {
   val: ['text','title','name','date','font','glyphSize','glyphNudge','shapeScale','cScale',
         'optGuide','storyPages'],
-  chk: ['optShape','optDark','optLegend','optShapeOnEven','optCon']
+  chk: ['optShape','optDark','optLegend','optShapeOnEven','optCon','optFill']
 };
 const getState = ()=>{
   const s = {};
@@ -983,9 +1036,8 @@ if(saved){
   render();
 }
 /* ===================== 앱 설치(PWA) =====================
-   · 서비스 워커를 등록해 두면 오프라인에서도 열립니다.
-   · 크롬·엣지는 beforeinstallprompt 로 설치 창을 띄웁니다.
-   · 사파리(아이폰·맥)는 그 기능이 없어 "공유 → 홈 화면에 추가" 안내를 보여줍니다. */
+   · 서비스 워커를 등록해 두면 오프라인에서도 열립니다. (크롬은 이게 있어야 설치를 제안합니다)
+   · 파일을 직접 열었을 때(file://)는 조용히 실패하고 앱 기능은 그대로 동작합니다. */
 if('serviceWorker' in navigator){
   window.addEventListener('load', ()=> navigator.serviceWorker.register('sw.js').catch(()=>{}));
 }
@@ -1001,9 +1053,7 @@ const standalone = matchMedia('(display-mode: standalone)').matches
                    || navigator.standalone === true;
 
 window.addEventListener('beforeinstallprompt', e =>{
-  e.preventDefault();
-  deferredPrompt = e;
-  showBar();
+  e.preventDefault(); deferredPrompt = e; showBar();
 });
 $('btnInstall').onclick = async ()=>{
   if(deferredPrompt){

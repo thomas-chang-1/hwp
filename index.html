@@ -4,22 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>초등 1학년 한글쓰기 연습장 · 글꼴 모양 따라쓰기</title>
-
-<!-- ===== 앱 설치(PWA) ===== -->
-<link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#c8102e">
-<meta name="description" content="글꼴 모양(◁ △ □ ◇)에 맞춰 쓰는 초등 1학년 한글 쓰기 연습장. A4 출력용.">
-<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/icon-180.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="한글쓰기">
 <style>
   :root{
     --ink:#1b1b1b;
     --line:#efb2b8;    /* 칸 테두리 — 연한 분홍 */
-    --shape:#8fb8e8;   /* 도형 — 연한 파랑 실선 */
+    --shape:#8fb8e8;   /* 도형 색 — 선명도 슬라이더가 정합니다 */
+    --shapew:1.28;     /* 도형 선 굵기 — 진해질수록 조금 두꺼워집니다 */
     --guide:#f3b9c0;   /* 중앙 보조선 — 분홍 점선 */
     --trace:#c9ccd1;   /* 따라쓰기 글자 — 연한 회색 */
     --accent:#c8102e;
@@ -291,6 +281,11 @@
       <label>도형 크기 <b id="shVal">100%</b> <span style="font-weight:400;color:#9aa1ad">(모음 획에 맞춤)</span></label>
       <input type="range" id="shapeScale" min="78" max="128" step="1" value="100" style="width:170px">
     </div>
+    <div class="fld">
+      <label>도형 선명도 <b id="inkVal">45%</b>
+        <span style="font-weight:400;color:#9aa1ad">(흐리게 ↔ 진하게)</span></label>
+      <input type="range" id="shapeInk" min="8" max="100" step="1" value="45" style="width:170px">
+    </div>
     <button class="btn ghost" id="btnFit">↺ 기본값으로</button>
     <div class="hint" style="max-width:100%">
       도형은 칸이 아니라 <b>모음의 획</b>에 맞춰 그려집니다 — ◁의 오른쪽 세로변은 ㅏ의 세로선에, △의 밑변은 ㅗ의 가로선에 붙습니다.
@@ -424,7 +419,7 @@ function shapePath(s, k){
 function shapeSVG(s, k){
   if(!s || !SG[s]) return "";
   return '<svg viewBox="0 0 100 100" preserveAspectRatio="none">'
-       + '<g fill="none" stroke="var(--shape)" stroke-width="1.1" stroke-linejoin="round">'
+       + '<g fill="none" stroke="var(--shape)" stroke-width="var(--shapew)" stroke-linejoin="round">'
        + shapePath(s, k) + '</g></svg>';
 }
 function guideSVG(mode){
@@ -772,7 +767,7 @@ const LEGEND = [
 function legendHTML(){
   return '<div class="plegend">' + LEGEND.map(([k,n,d,ex])=>
     '<div class="li"><svg viewBox="0 0 100 100">'
-    + '<g fill="none" stroke="var(--shape)" stroke-width="4" stroke-linejoin="round">'
+    + '<g fill="none" stroke="#6ba3de" stroke-width="4" stroke-linejoin="round">'
     + shapePath(k, 1.15) + '</g></svg>'
     + '<span><b style="color:var(--accent)">'+n+'</b> '+d+'<br><i style="color:#999">예) '+ex+'</i></span></div>'
   ).join('') + '</div>';
@@ -799,6 +794,12 @@ function render(){
   const shp = +$('shapeScale').value;
   opt.k = (sz / 67) * (shp / 100);
   $('shVal').textContent = shp+'%';
+  // 도형 선명도 — 아주 연한 하늘색에서 진한 파랑까지. 선 굵기도 함께 조금 두꺼워집니다.
+  const ink = +$('shapeInk').value, t = ink / 100;
+  const mix = (a, b) => Math.round(a + (b - a) * t);
+  root.setProperty('--shape', 'rgb(' + mix(226,20) + ',' + mix(238,88) + ',' + mix(252,162) + ')');
+  root.setProperty('--shapew', (0.85 + t * 0.9).toFixed(2));
+  $('inkVal').textContent = ink + '%';
   // ◁형 자음(첫소리)만 축소 — 경계는 글자마다 자동 측정, 여기선 배율만
   const cs = +$('cScale').value;
   document.documentElement.style.setProperty('--cscale', (cs/100).toFixed(2));
@@ -930,13 +931,14 @@ $('btnStoryAgain').onclick = ()=>{ runStory(lastTheme || 'ppo'); auroraOff('btnS
 $('storyPages').onchange = ()=>{ if(lastTheme){ runStory(lastTheme); aurora('btnStoryAgain'); } };
 $('btnPrint').onclick = ()=> window.print();
 
-const TUNERS = ['glyphSize','glyphNudge','shapeScale','cScale'];
+const TUNERS = ['glyphSize','glyphNudge','shapeScale','shapeInk','cScale'];
 ['text','title','name','date'].concat(TUNERS)
   .forEach(id=> $(id).addEventListener('input', render));
 ['optShape','optGuide','optDark','optLegend','optShapeOnEven','optCon','font'].concat(TUNERS)
   .forEach(id=> $(id).addEventListener('change', render));
 $('btnFit').onclick = ()=>{
   $('glyphSize').value = 67; $('glyphNudge').value = 0; $('shapeScale').value = 100;
+  $('shapeInk').value = 45;
   $('cScale').value = 85;
   $('optCon').checked = true;
   render();
@@ -946,7 +948,7 @@ $('btnFit').onclick = ()=>{
    글과 설정을 이 컴퓨터(브라우저)에 보관합니다. 자동 저장 + 이름 붙여 여러 개 보관 +
    .json 파일 백업. 브라우저가 저장을 막는 환경에서는 파일 백업으로 안내합니다. */
 const FIELDS = {
-  val: ['text','title','name','date','font','glyphSize','glyphNudge','shapeScale','cScale',
+  val: ['text','title','name','date','font','glyphSize','glyphNudge','shapeScale','shapeInk','cScale',
         'optGuide','storyPages'],
   chk: ['optShape','optDark','optLegend','optShapeOnEven','optCon','optFill']
 };

@@ -4,6 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>초등 1학년 한글쓰기 연습장 · 글꼴 모양 따라쓰기</title>
+
+<!-- ===== 앱 설치(PWA) ===== -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#c8102e">
+<meta name="description" content="글꼴 모양(◁ △ □ ◇)에 맞춰 쓰는 초등 1학년 한글 쓰기 연습장. A4 출력용.">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="한글쓰기">
 <style>
   :root{
     --ink:#1b1b1b;
@@ -795,6 +806,7 @@ function render(){
   opt.k = (sz / 67) * (shp / 100);
   $('shVal').textContent = shp+'%';
   // 도형 선명도 — 아주 연한 하늘색에서 진한 파랑까지. 선 굵기도 함께 조금 두꺼워집니다.
+  const root = document.documentElement.style;
   const ink = +$('shapeInk').value, t = ink / 100;
   const mix = (a, b) => Math.round(a + (b - a) * t);
   root.setProperty('--shape', 'rgb(' + mix(226,20) + ',' + mix(238,88) + ',' + mix(252,162) + ')');

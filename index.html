@@ -24,7 +24,8 @@
     --guide:#f3b9c0;   /* 중앙 보조선 — 분홍 점선 */
     --trace:#c9ccd1;   /* 따라쓰기 글자 — 연한 회색 */
     --accent:#c8102e;
-    --cell: 21mm;
+    --cell: 21mm;      /* 칸 한 변 = 189mm ÷ 칸 수 */
+    --cols: 9;         /* 한 줄 칸 수 */
     --glyph: 14mm;     /* 글자 크기 */
     --nudge: 0mm;      /* 글자 세로 위치 미세조정 */
     --cscale: .85;     /* ◁형 자음(첫소리)만 축소하는 배율 — 모음은 원래 크기 */
@@ -101,7 +102,7 @@
   .plegend .li{display:flex;align-items:center;gap:2mm;font-size:8pt;color:#333;line-height:1.35}
   .plegend svg{width:8mm;height:8mm;flex:none}
 
-  .grid{display:grid;grid-template-columns:repeat(9,var(--cell));
+  .grid{display:grid;grid-template-columns:repeat(var(--cols),var(--cell));
         grid-auto-rows:var(--cell);justify-content:center}
   .cell{position:relative;border:.35mm solid var(--line);margin:-.175mm 0 0 -.175mm;
         overflow:hidden}   /* 글자가 칸 밖으로 절대 못 나가게 */
@@ -172,7 +173,7 @@
   </div>
 
   <h1>초등 1학년 한글쓰기 연습장 <span style="color:var(--accent)">· 글꼴 모양(◁ △ □ ◇) 따라쓰기</span></h1>
-  <p class="sub">A4 한 장 = 가로 9칸 × 세로 10칸. <b>홀수 줄</b>은 도형 안에 연한 글자(따라쓰기), <b>바로 아래 짝수 줄</b>은 같은 도형만 비어 있어 아이가 직접 씁니다.</p>
+  <p class="sub">A4 한 장 = <b id="gridInfo">가로 9칸 × 세로 10줄</b>. <b>홀수 줄</b>은 도형 안에 연한 글자(따라쓰기), <b>바로 아래 짝수 줄</b>은 같은 도형만 비어 있어 아이가 직접 씁니다.</p>
 
   <div class="row">
     <div class="fld" style="flex:1;min-width:220px">
@@ -257,6 +258,14 @@
 
   <div class="row">
     <label class="chk"><input type="checkbox" id="optShape" checked> 도형(글꼴) 표시</label>
+    <div class="fld"><label>한 줄 칸 수</label>
+      <select id="cols" style="min-width:150px">
+        <option value="8">8칸 (23.6mm · 크게)</option>
+        <option value="9" selected>9칸 (21mm · 기본)</option>
+        <option value="10">10칸 (18.9mm)</option>
+        <option value="12">12칸 (15.8mm · 작게)</option>
+      </select>
+    </div>
     <div class="fld"><label>보조선</label>
       <select id="optGuide">
         <option value="cross" selected>4분할 격자</option>
@@ -442,8 +451,51 @@ function guideSVG(mode){
        + lines + '</g></svg>';
 }
 
-/* ===================== 줄 배치 (9칸 · 낱말 안 끊기) ===================== */
-const COLS = 9, PAIRS = 5;   // 예시줄 5개 + 연습줄 5개 = 10줄
+/* ===================== 칸 · 줄 수 =====================
+   칸은 늘 정사각형입니다. 격자 폭(189mm)은 그대로라 가로 칸을 늘리면 칸이 작아지고,
+   그만큼 세로로 줄이 더 들어갑니다.  9칸 21mm → 10칸 18.9mm → 12칸 15.8mm
+   한 장에 몇 줄 들어가는지는 어림하지 않고, 화면에서 머리말·설명 상자·꼬리말을 뺀
+   실제 남는 높이를 재서 정합니다. 첫 장은 설명 상자만큼 덜 들어갑니다. */
+let COLS = 9;
+const ROW_W = 189;                               // 격자 폭(mm) = 9칸 × 21mm
+const cellMM = () => ROW_W / COLS;
+function syncCols(){
+  const el = document.getElementById('cols');
+  const v = el ? parseInt(el.value, 10) : 9;
+  COLS = (v >= 6 && v <= 14) ? v : 9;
+}
+
+let AVAIL = null;                                // { first, rest } — 격자가 쓸 수 있는 높이(mm)
+function measureAvail(legend){
+  try{
+    const box = document.createElement('div');
+    box.style.cssText = 'position:absolute;left:-10000px;top:0;visibility:hidden;pointer-events:none';
+    const head = '<div class="phead"><div class="ptitle">가</div>'
+               + '<div class="pmeta"><div>이름 <span></span></div><div>날짜 <span></span></div></div></div>';
+    const foot = '<div class="pfoot"><span>가</span><span>1 / 1</span></div>';
+    const page = withLegend => '<div class="page" style="height:297mm;min-height:0;margin:0">' + head
+      + (withLegend ? legendHTML() : '')
+      + '<div class="grid" style="flex:1 1 auto;min-height:0"></div>' + foot + '</div>';
+    box.innerHTML = page(legend) + page(false) + '<div style="height:100mm"></div>';
+    document.body.appendChild(box);
+    const mm = box.lastChild.getBoundingClientRect().height / 100;
+    const g  = box.querySelectorAll('.grid');
+    const first = g[0].getBoundingClientRect().height / mm;
+    const rest  = g[1].getBoundingClientRect().height / mm;
+    box.remove();
+    if(mm > 0 && first > 60 && rest > 60) return { first, rest };
+  }catch(e){}
+  return null;                                   // 잴 수 없으면 계산값 사용
+}
+// 한 장에 들어가는 '예시+연습' 쌍 수 (1mm 여유를 두고 내림)
+function pageCaps(legend){
+  const a = AVAIL || { first: legend ? 218 : 251, rest: 251 };
+  const pair = 2 * cellMM();
+  return { first: Math.max(1, Math.floor((a.first - 1) / pair)),
+           rest:  Math.max(1, Math.floor((a.rest  - 1) / pair)) };
+}
+
+/* ===================== 줄 배치 (한 줄 칸 수 · 낱말 안 끊기) ===================== */
 
 /* 문장부호 처리
    · 마침표 . 쉼표 ,  → 칸을 따로 쓰지 않고 앞 글자 칸의 오른쪽 아래에 붙여 찍음
@@ -619,10 +671,13 @@ const THEMES = {
   }
 };
 
-// 페이지 수에 딱 맞게 문장을 채웁니다 (한 줄 9칸 × 예시 5줄 = 한 장)
+// 페이지 수에 딱 맞게 문장을 채웁니다 (칸 수·첫 장 설명 상자에 따라 한 장 줄 수가 달라짐)
 function makeStory(key, pages){
   const t = THEMES[key]; if(!t) return "";
-  const maxRows = pages * PAIRS, lines = [];
+  syncCols();
+  const legendOn = document.getElementById('optLegend').checked;
+  const caps = pageCaps(legendOn);
+  const maxRows = caps.first + (pages - 1) * caps.rest, lines = [];
   // 안 맞는 문장이 나와도 멈추지 말고 더 짧은 문장을 계속 찾아 분량을 꽉 채웁니다
   let miss = 0;
   for(let guard=0; guard<800 && miss<80; guard++){
@@ -795,7 +850,10 @@ function render(){
     font:   $('font').value
   };
   // 글자 크기 / 세로 위치 (칸 21mm 기준)
-  const CELL_MM = 21;
+  syncCols();
+  const CELL_MM = cellMM();
+  document.documentElement.style.setProperty('--cols', COLS);
+  document.documentElement.style.setProperty('--cell', CELL_MM.toFixed(3) + 'mm');
   const sz = +$('glyphSize').value, nz = +$('glyphNudge').value;
   document.documentElement.style.setProperty('--glyph', (CELL_MM*sz/100).toFixed(2)+'mm');
   document.documentElement.style.setProperty('--nudge', (CELL_MM*nz/400).toFixed(2)+'mm');
@@ -820,7 +878,12 @@ function render(){
   const text = $('text').value;
   const rows = layout(text);
   const usedRows = Math.max(rows.length, 1);
-  const pageCount = Math.max(1, Math.ceil(usedRows / PAIRS));
+  AVAIL = measureAvail(opt.legend);
+  const caps = pageCaps(opt.legend);
+  let pageCount = 1, capTotal = caps.first;
+  while(capTotal < usedRows){ pageCount++; capTotal += caps.rest; }
+  $('gridInfo').textContent = '가로 ' + COLS + '칸 × 세로 ' + (caps.rest * 2) + '줄'
+    + (caps.first !== caps.rest ? ' (설명 상자가 있는 첫 장은 ' + (caps.first * 2) + '줄)' : '');
 
   // A4 가득 채우기 — 마지막 장에 빈 줄이 남으면 내용을 처음부터 되풀이해 채웁니다
   const fill = $('optFill').checked;
@@ -829,35 +892,37 @@ function render(){
   const written = rows.length;
   if(fill){
     const src = rows.filter(r => r.some(c => c && c.c));
-    if(src.length) for(let i = 0; rows.length < pageCount * PAIRS; i++)
+    if(src.length) for(let i = 0; rows.length < capTotal; i++)
       rows.push(src[i % src.length]);
   }
 
   $('count').textContent = '글자 ' + Array.from(text).filter(c=>/\S/.test(c)).length
       + '자 · 예시 줄 ' + rows.length + '개'
       + (fill && rows.length > written ? ' (반복 ' + (rows.length - written) + '줄 채움)' : '')
-      + ' · 인쇄 ' + pageCount + '장';
+      + ' · 칸 ' + CELL_MM.toFixed(1) + 'mm · 인쇄 ' + pageCount + '장';
 
   const title = $('title').value || '';
   const name  = $('name').value || '';
   const date  = $('date').value || '';
 
-  let html = '';
+  let html = '', off = 0;
   for(let p=0; p<pageCount; p++){
+    const n = (p === 0) ? caps.first : caps.rest;
     html += '<div class="page">';
     html += '<div class="phead"><div class="ptitle">'+esc(title)+'</div>'
           + '<div class="pmeta"><div>이름 <span>'+esc(name)+'</span></div>'
           + '<div>날짜 <span>'+esc(date)+'</span></div></div></div>';
     if(opt.legend && p===0) html += legendHTML();
     html += '<div class="grid">';
-    for(let i=0;i<PAIRS;i++){
-      const row = rows[p*PAIRS + i] || [];
+    for(let i=0;i<n;i++){
+      const row = rows[off + i] || [];
       // 예시 줄 (도형 + 연한 글자)
       for(let c=0;c<COLS;c++) html += cellHTML(row[c] || null, opt, true);
       // 연습 줄 (같은 도형만)
       for(let c=0;c<COLS;c++) html += cellHTML(row[c] || null, opt, false);
     }
     html += '</div>';
+    off += n;
     html += '<div class="pfoot"><span>◁ 세로모음·받침없음　△ ㅗㅛㅡ·받침없음　□ 세로모음·받침있음/겹모음　◇ ㅜㅠ 또는 가로모음·받침있음</span>'
           + '<span>'+(p+1)+' / '+pageCount+'</span></div>';
     html += '</div>';
@@ -946,7 +1011,7 @@ $('btnPrint').onclick = ()=> window.print();
 const TUNERS = ['glyphSize','glyphNudge','shapeScale','shapeInk','cScale'];
 ['text','title','name','date'].concat(TUNERS)
   .forEach(id=> $(id).addEventListener('input', render));
-['optShape','optGuide','optDark','optLegend','optShapeOnEven','optCon','font'].concat(TUNERS)
+['optShape','optGuide','optDark','optLegend','optShapeOnEven','optCon','font','cols'].concat(TUNERS)
   .forEach(id=> $(id).addEventListener('change', render));
 $('btnFit').onclick = ()=>{
   $('glyphSize').value = 67; $('glyphNudge').value = 0; $('shapeScale').value = 100;
@@ -960,7 +1025,7 @@ $('btnFit').onclick = ()=>{
    글과 설정을 이 컴퓨터(브라우저)에 보관합니다. 자동 저장 + 이름 붙여 여러 개 보관 +
    .json 파일 백업. 브라우저가 저장을 막는 환경에서는 파일 백업으로 안내합니다. */
 const FIELDS = {
-  val: ['text','title','name','date','font','glyphSize','glyphNudge','shapeScale','shapeInk','cScale',
+  val: ['text','title','name','date','font','cols','glyphSize','glyphNudge','shapeScale','shapeInk','cScale',
         'optGuide','storyPages'],
   chk: ['optShape','optDark','optLegend','optShapeOnEven','optCon','optFill']
 };
